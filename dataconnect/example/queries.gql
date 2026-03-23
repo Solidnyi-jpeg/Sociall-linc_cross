@@ -1,0 +1,49 @@
+query getUserProfile($id: UUID!) @auth(level: PUBLIC, insecureReason: "User profiles are public information.") {
+  user(id: $id) {
+    id
+    username
+    displayName
+    profilePictureUrl
+    bio
+    createdAt
+  }
+}
+
+query getMyPosts @auth(level: USER) {
+  posts(where: {authorId: {eq_expr: "auth.uid"}}, orderBy: [{createdAt: DESC}]) {
+    id
+    content
+    mediaUrl
+    createdAt
+    visibility
+    author {
+      id
+      username
+      displayName
+    }
+    likes_on_post {
+      id
+    }
+    comments_on_post {
+      id
+    }
+  }
+}
+
+mutation createPost($content: String!, $mediaUrl: String, $visibility: String) @auth(level: USER) {
+  post: post_insert(data: {
+    authorId_expr: "auth.uid",
+    content: $content,
+    mediaUrl: $mediaUrl,
+    visibility: $visibility,
+    createdAt_expr: "request.time"
+  })
+}
+
+mutation sendConnectionRequest($user2Id: UUID!) @auth(level: USER) {
+  connection: connection_insert(data: {
+    user1Id_expr: "auth.uid",
+    user2Id: $user2Id,
+    status: "PENDING"
+  })
+}

@@ -1,0 +1,77 @@
+mutation seedData @transaction @auth(level: USER, insecureReason: "This operation is for seeding the database with initial data.") {
+  user_insertMany(data: [
+    {
+      id: "c460117d-2b74-4b53-a550-d4715f3a0921",
+      username: "alice_jones",
+      email: "alice@example.com",
+      createdAt: "2023-01-01T10:00:00Z",
+      displayName: "Alice Jones",
+      bio: "Software Engineer and avid reader.",
+      profilePictureUrl: "https://example.com/alice.jpg"
+    },
+    {
+      id: "f3c2b8e0-a7d1-4e7f-b5c9-9e1f8a2b3c4d",
+      username: "bob_smith",
+      email: "bob@example.com",
+      createdAt: "2023-01-02T11:30:00Z",
+      displayName: "Bob Smith",
+      bio: "Full-stack developer and coffee enthusiast.",
+      profilePictureUrl: "https://example.com/bob.jpg"
+    }
+  ])
+  post_insertMany(data: [
+    {
+      id: "b2d8e0a1-c3f4-4d5e-8b1a-2e3f4c5d6e7f",
+      authorId: "c460117d-2b74-4b53-a550-d4715f3a0921",
+      content: "Just finished a great book! Highly recommend 'The Martian'.",
+      createdAt: "2023-01-03T14:15:00Z",
+      visibility: "PUBLIC"
+    },
+    {
+      id: "a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d",
+      authorId: "f3c2b8e0-a7d1-4e7f-b5c9-9e1f8a2b3c4d",
+      content: "Loving the new Firebase Data Connect! Makes building apps so much easier.",
+      createdAt: "2023-01-04T09:45:00Z",
+      mediaUrl: "https://example.com/fdc_promo.png",
+      visibility: "PUBLIC"
+    }
+  ])
+  comment_insertMany(data: [
+    {
+      id: "e9f0a1b2-c3d4-4e5f-8a9b-0c1d2e3f4a5b",
+      authorId: "f3c2b8e0-a7d1-4e7f-b5c9-9e1f8a2b3c4d",
+      postId: "b2d8e0a1-c3f4-4d5e-8b1a-2e3f4c5d6e7f",
+      content: "Oh, I loved that book! Have you read 'Project Hail Mary' by the same author?",
+      createdAt: "2023-01-03T15:00:00Z"
+    },
+    {
+      id: "d5c6b7a8-9e0f-1a2b-3c4d-5e6f7a8b9c0d",
+      authorId: "c460117d-2b74-4b53-a550-d4715f3a0921",
+      postId: "a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d",
+      content: "Agreed! It's a game-changer for backend development.",
+      createdAt: "2023-01-04T10:30:00Z"
+    }
+  ])
+  like_insertMany(data: [
+    {
+      id: "1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6e",
+      authorId: "f3c2b8e0-a7d1-4e7f-b5c9-9e1f8a2b3c4d",
+      postId: "b2d8e0a1-c3f4-4d5e-8b1a-2e3f4c5d6e7f",
+      createdAt: "2023-01-03T14:30:00Z"
+    },
+    {
+      id: "8c7b6a5f-4e3d-2c1b-0a9e-8d7c6b5a4f3e",
+      authorId: "c460117d-2b74-4b53-a550-d4715f3a0921",
+      postId: "a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d",
+      createdAt: "2023-01-04T10:00:00Z"
+    }
+  ])
+  connection_insertMany(data: [
+    {
+      user1Id: "c460117d-2b74-4b53-a550-d4715f3a0921",
+      user2Id: "f3c2b8e0-a7d1-4e7f-b5c9-9e1f8a2b3c4d",
+      status: "FOLLOWING",
+      connectionCategories: ["Friends", "Work"]
+    }
+  ])
+}
