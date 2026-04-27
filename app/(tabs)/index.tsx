@@ -1,20 +1,21 @@
 // app/(tabs)/index.tsx
 import React, { useState, useEffect, useMemo } from 'react';
-import { StyleSheet, Text, View, FlatList, TextInput, TouchableOpacity, ActivityIndicator, Image, Alert, Modal, SafeAreaView, KeyboardAvoidingView, Platform } from 'react-native';
+import { StyleSheet, Text, View, FlatList, TextInput, TouchableOpacity, ActivityIndicator, Image, Alert, Modal, SafeAreaView, KeyboardAvoidingView, Platform, Keyboard } from 'react-native';
 import { collection, addDoc, query, orderBy, onSnapshot, serverTimestamp, doc, getDoc, updateDoc, deleteDoc, arrayUnion, arrayRemove } from 'firebase/firestore';
+import { onAuthStateChanged } from 'firebase/auth'; 
 import { useRouter } from 'expo-router';
 import { auth, db } from '../../src/config/firebase';
 import { FontAwesome } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as Font from 'expo-font';
 import { useTheme } from '../../src/context/ThemeContext'; 
-import { useLanguage } from '../../src/context/LanguageContext'; // ПІДКЛЮЧАЄМО МОВУ
+import { useLanguage } from '../../src/context/LanguageContext'; 
 
 const IMGBB_API_KEY = 'e00f45c46e8a7e24ca14bc341ebc02c1'; 
 
 export default function FeedScreen() {
   const { theme } = useTheme(); 
-  const { t, language } = useLanguage(); // ДІСТАЄМО ФУНКЦІЮ ПЕРЕКЛАДУ ТА ПОТОЧНУ МОВУ
+  const { t, language } = useLanguage(); 
   
   const [posts, setPosts] = useState<any[]>([]);
   const [newPostText, setNewPostText] = useState('');
@@ -26,6 +27,7 @@ export default function FeedScreen() {
   
   const [currentUserName, setCurrentUserName] = useState('');
   const [currentUserPhoto, setCurrentUserPhoto] = useState<string | null>(null);
+  const [userId, setUserId] = useState<string | null>(null);
 
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [editingPostId, setEditingPostId] = useState<string | null>(null);
@@ -47,24 +49,33 @@ export default function FeedScreen() {
     }
     prepare();
 
-    if (auth.currentUser) {
-      getDoc(doc(db, 'users', auth.currentUser.uid)).then(docSnap => {
-        if (docSnap.exists()) {
-          const data = docSnap.data();
-          setCurrentUserName(data.displayName || auth.currentUser?.email?.split('@')[0] || t('defaultUser'));
-          setCurrentUserPhoto(data.photoURL || null);
-        }
-      });
-    }
-
     const q = query(collection(db, 'posts'), orderBy('createdAt', 'desc'));
-    const unsubscribe = onSnapshot(q, (snapshot) => {
+    const unsubscribePosts = onSnapshot(q, (snapshot) => {
       setPosts(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
       setLoading(false);
     });
 
-    return unsubscribe;
-  }, [t]); // Додаємо t в залежності
+    return () => unsubscribePosts();
+  }, []);
+
+  useEffect(() => {
+    const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
+      setUserId(user ? user.uid : null);
+    });
+    return () => unsubscribeAuth();
+  }, []);
+
+  useEffect(() => {
+    if (!userId) return;
+    const unsubscribeUser = onSnapshot(doc(db, 'users', userId), (docSnap) => {
+      if (docSnap.exists()) {
+        const data = docSnap.data();
+        setCurrentUserName(data.displayName || t('defaultUser'));
+        setCurrentUserPhoto(data.photoURL || null);
+      }
+    });
+    return () => unsubscribeUser();
+  }, [userId, t]);
 
   const pickImage = async () => {
     let result = await ImagePicker.launchImageLibraryAsync({
@@ -97,16 +108,16 @@ export default function FeedScreen() {
         imageUrl: finalImageUrl,
         authorName: currentUserName,
         authorPhotoUrl: currentUserPhoto,
-        authorId: auth.currentUser?.uid,
+        authorId: userId,
         likedBy: [],
         createdAt: serverTimestamp(),
       });
       setNewPostText(''); setImageUri(null); setImageBase64(null);
+      Keyboard.dismiss();
     } catch (e) { Alert.alert(t('error'), t('publishError')); }
     setIsPublishing(false);
   };
 
-  // НАДІЙНА ФУНКЦІЯ ВИДАЛЕННЯ (КРОСПЛАТФОРМНА)
   const handleDeletePost = async (postId: string) => {
     const deleteAction = async () => {
       try {
@@ -129,7 +140,6 @@ export default function FeedScreen() {
   };
 
   const handleLike = async (postId: string, likedByArray: string[] = []) => {
-    const userId = auth.currentUser?.uid;
     if (!userId) return;
     const postRef = doc(db, 'posts', postId);
     const hasLiked = likedByArray.includes(userId);
@@ -178,111 +188,106 @@ export default function FeedScreen() {
         </View>
       </View>
     );
-  }, [newPostText, imageUri, currentUserPhoto, isPublishing, theme, language]); // Додали language, щоб шапка оновлювалась при зміні мови
+  }, [newPostText, imageUri, currentUserPhoto, isPublishing, theme, language]);
 
   if (loading || !fontsLoaded) return <ActivityIndicator size="large" color="#1E90FF" style={{ flex: 1, justifyContent: 'center', backgroundColor: theme.background }} />;
 
   return (
-    // 1. Додаємо головну обгортку на ВЕСЬ екран
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
-      
-      {/* 2. А це твій контейнер на 600px по центру */}
-      <View style={[styles.container, { backgroundColor: theme.background }]}>
-        <Modal visible={!!selectedImage} transparent={true} animationType="fade">
-          <View style={styles.fullImageContainer}>
-            <TouchableOpacity style={styles.closeFullImage} onPress={() => setSelectedImage(null)}>
-              <FontAwesome name="times" size={30} color="white" />
-            </TouchableOpacity>
-            {selectedImage && <Image source={{ uri: selectedImage }} style={styles.fullImage} resizeMode="contain" />}
-          </View>
-        </Modal>
+        <View style={[styles.container, { backgroundColor: theme.background }]}>
+          <Modal visible={!!selectedImage} transparent={true} animationType="fade">
+            <View style={styles.fullImageContainer}>
+              <TouchableOpacity style={styles.closeModal} onPress={() => setSelectedImage(null)}>
+                <FontAwesome name="times" size={30} color="white" />
+              </TouchableOpacity>
+              {selectedImage && <Image source={{ uri: selectedImage }} style={styles.fullImage} resizeMode="contain" />}
+            </View>
+          </Modal>
 
-        <FlatList
-          data={posts}
-          keyExtractor={(item) => item.id}
-          ListHeaderComponent={renderHeader}
-          // ... тут залишається весь твій старий код renderItem ...
-          renderItem={({ item }) => {
-            const isAuthor = item.authorId === auth.currentUser?.uid;
-            const hasLiked = item.likedBy?.includes(auth.currentUser?.uid);
-            
-            let canEdit = false;
-            if (isAuthor) {
-              if (item.createdAt && item.createdAt.toDate) {
-                const postDate = item.createdAt.toDate();
-                const now = new Date();
-                const diffMinutes = (now.getTime() - postDate.getTime()) / (1000 * 60);
-                canEdit = diffMinutes <= 15;
-              } else {
-                canEdit = true; 
+          <FlatList
+            data={posts}
+            keyExtractor={(item) => item.id}
+            ListHeaderComponent={renderHeader}
+            renderItem={({ item }) => {
+              const isAuthor = userId && item.authorId === userId;
+              const hasLiked = userId && item.likedBy?.includes(userId);
+              
+              let canEdit = false;
+              if (isAuthor) {
+                if (item.createdAt && item.createdAt.toDate) {
+                  const postDate = item.createdAt.toDate();
+                  const now = new Date();
+                  const diffMinutes = (now.getTime() - postDate.getTime()) / (1000 * 60);
+                  canEdit = diffMinutes <= 15;
+                } else {
+                  canEdit = true; 
+                }
               }
-            }
-            
-            return (
-              <View style={[styles.postCard, { backgroundColor: theme.card }]}>
-                <View style={styles.postHeader}>
-                  <TouchableOpacity style={styles.authorRow} onPress={() => router.push(`/user/${item.authorId}` as any)}>
-                    {item.authorPhotoUrl ? (
-                      <Image source={{ uri: item.authorPhotoUrl }} style={styles.postAvatar} resizeMode="cover" />
-                    ) : (
-                      <FontAwesome name="user-circle-o" size={35} color={theme.icon} style={{ marginRight: 10 }} />
-                    )}
-                    <Text style={styles.author}>{item.authorName || t('defaultUser')}</Text>
-                  </TouchableOpacity>
-
-                  {isAuthor && (
-                    <View style={styles.authorControls}>
-                      {canEdit && (
-                        <TouchableOpacity onPress={() => { setEditingPostId(item.id); setEditText(item.text); }} style={{ marginRight: 15 }}>
-                          <FontAwesome name="pencil" size={18} color={theme.icon} />
-                        </TouchableOpacity>
+              
+              return (
+                <View style={[styles.postCard, { backgroundColor: theme.card }]}>
+                  <View style={styles.postHeader}>
+                    <TouchableOpacity style={styles.authorRow} onPress={() => router.push(`/user/${item.authorId}` as any)}>
+                      {item.authorPhotoUrl ? (
+                        <Image source={{ uri: item.authorPhotoUrl }} style={styles.postAvatar} resizeMode="cover" />
+                      ) : (
+                        <FontAwesome name="user-circle-o" size={35} color={theme.icon} style={{ marginRight: 10 }} />
                       )}
-                      
-                      <TouchableOpacity onPress={() => handleDeletePost(item.id)}>
-                        <FontAwesome name="trash" size={18} color="#FF3B30" />
-                      </TouchableOpacity>
-                    </View>
-                  )}
-                </View>
+                      <Text style={styles.author}>{item.authorName || t('defaultUser')}</Text>
+                    </TouchableOpacity>
 
-                {editingPostId === item.id ? (
-                  <View style={styles.editRow}>
-                    <TextInput 
-                      style={[styles.editInput, { backgroundColor: theme.background, color: theme.text, borderColor: theme.border }]} 
-                      value={editText} 
-                      onChangeText={setEditText} 
-                      multiline 
-                    />
-                    <TouchableOpacity style={styles.saveBtn} onPress={async () => {
-                        await updateDoc(doc(db, 'posts', item.id), { text: editText });
-                        setEditingPostId(null);
-                    }}><Text style={{ color: 'white', fontWeight: 'bold' }}>{t('saveBtn')}</Text></TouchableOpacity>
+                    {isAuthor && (
+                      <View style={styles.authorControls}>
+                        {canEdit && (
+                          <TouchableOpacity onPress={() => { setEditingPostId(item.id); setEditText(item.text); }} style={{ marginRight: 15 }}>
+                            <FontAwesome name="pencil" size={18} color={theme.icon} />
+                          </TouchableOpacity>
+                        )}
+                        <TouchableOpacity onPress={() => handleDeletePost(item.id)}>
+                          <FontAwesome name="trash" size={18} color="#FF3B30" />
+                        </TouchableOpacity>
+                      </View>
+                    )}
                   </View>
-                ) : (
-                  item.text ? <Text style={[styles.postText, { color: theme.text }]}>{item.text}</Text> : null
-                )}
 
-                {item.imageUrl && (
-                  <TouchableOpacity onPress={() => setSelectedImage(item.imageUrl)}>
-                    <Image source={{ uri: item.imageUrl }} style={styles.postImage} resizeMode="cover" />
-                  </TouchableOpacity>
-                )}
+                  {editingPostId === item.id ? (
+                    <View style={styles.editRow}>
+                      <TextInput 
+                        style={[styles.editInput, { backgroundColor: theme.background, color: theme.text, borderColor: theme.border }]} 
+                        value={editText} 
+                        onChangeText={setEditText} 
+                        multiline 
+                      />
+                      <TouchableOpacity style={styles.saveBtn} onPress={async () => {
+                          await updateDoc(doc(db, 'posts', item.id), { text: editText });
+                          setEditingPostId(null);
+                      }}><Text style={{ color: 'white', fontWeight: 'bold' }}>{t('saveBtn')}</Text></TouchableOpacity>
+                    </View>
+                  ) : (
+                    item.text ? <Text style={[styles.postText, { color: theme.text }]}>{item.text}</Text> : null
+                  )}
 
-                <View style={[styles.postFooter, { borderTopColor: theme.border }]}>
-                  <TouchableOpacity style={styles.likeBtn} onPress={() => handleLike(item.id, item.likedBy)}>
-                    <FontAwesome name={hasLiked ? "heart" : "heart-o"} size={22} color={hasLiked ? "#FF3B30" : theme.icon} />
-                    <Text style={[styles.likeText, { color: theme.textTitle }]}>{item.likedBy?.length || 0}</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={styles.commentBtn} onPress={() => router.push(`/post/${item.id}` as any)}>
-                    <FontAwesome name="comment-o" size={21} color={theme.icon} />
-                    <Text style={[styles.replyHint, { color: theme.textTitle }]}>{t('commentsBtn')}</Text>
-                  </TouchableOpacity>
+                  {item.imageUrl && (
+                    <TouchableOpacity onPress={() => setSelectedImage(item.imageUrl)}>
+                      <Image source={{ uri: item.imageUrl }} style={styles.postImage} resizeMode="cover" />
+                    </TouchableOpacity>
+                  )}
+
+                  <View style={[styles.postFooter, { borderTopColor: theme.border }]}>
+                    <TouchableOpacity style={styles.likeBtn} onPress={() => handleLike(item.id, item.likedBy)}>
+                      <FontAwesome name={hasLiked ? "heart" : "heart-o"} size={22} color={hasLiked ? "#FF3B30" : theme.icon} />
+                      <Text style={[styles.likeText, { color: theme.textTitle }]}>{item.likedBy?.length || 0}</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.commentBtn} onPress={() => router.push(`/post/${item.id}` as any)}>
+                      <FontAwesome name="comment-o" size={21} color={theme.icon} />
+                      <Text style={[styles.replyHint, { color: theme.textTitle }]}>{t('commentsBtn')}</Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
-              </View>
-            );
-          }}
-        />
-      </View>
+              );
+            }}
+          />
+        </View>
     </SafeAreaView>
   );
 }
@@ -300,7 +305,7 @@ const styles = StyleSheet.create({
   imagePreview: { width: '100%', height: 200, borderRadius: 12 },
   removeImageBtn: { position: 'absolute', top: 8, right: 8, backgroundColor: 'white', borderRadius: 20 },
   actionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  photoBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'transparent', padding: 10, borderRadius: 10 },
+  photoBtn: { flexDirection: 'row', alignItems: 'center', padding: 10, borderRadius: 10 },
   photoBtnText: { fontWeight: 'bold', marginLeft: 8 },
   postBtn: { backgroundColor: '#1E90FF', paddingVertical: 10, paddingHorizontal: 20, borderRadius: 10 },
   postBtnText: { color: 'white', fontWeight: 'bold' },
@@ -322,6 +327,5 @@ const styles = StyleSheet.create({
   replyHint: { marginLeft: 8, fontWeight: '600' },
   fullImageContainer: { flex: 1, backgroundColor: 'rgba(0,0,0,0.9)', justifyContent: 'center', alignItems: 'center' },
   fullImage: { width: '100%', height: '80%' },
-  closeFullImage: { position: 'absolute', top: 50, right: 25, zIndex: 10 },
-  
+  closeModal: { position: 'absolute', top: 50, right: 25, zIndex: 10 },
 });
